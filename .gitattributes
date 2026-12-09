@@ -1,0 +1,2 @@
+# Signed metadata: timestamp and snapshot sign the exact bytes. Never convert line endings.
+metadata/** -text
