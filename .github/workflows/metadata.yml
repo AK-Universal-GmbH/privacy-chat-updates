@@ -1,11 +1,11 @@
-# Publishes metadata/ on GitHub Pages and renews the timestamp daily.
+# Publishes metadata/, activation/ and oidc/ on GitHub Pages and renews the timestamp daily.
 # Generated from deploy/windows/update-repo in the Privacy Chat repository.
 name: Update-Metadaten
 
 on:
   push:
     branches: [main]
-    paths: ['metadata/**']
+    paths: ['metadata/**', 'activation/**', 'oidc/**']
   schedule:
     - cron: '17 3 * * *'
   workflow_dispatch:
@@ -53,10 +53,13 @@ jobs:
         run: |
           mkdir -p site
           cp -r metadata site/metadata
+          if [ -d activation ]; then cp -r activation site/activation; fi
+          if [ -d oidc ]; then cp -r oidc site/oidc; fi
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d  # v6.0.0
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9  # v5.0.0
         with:
           path: site
+          include-hidden-files: true   # oidc/.well-known/openid-configuration
       - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346  # v5.0.1
       - name: Fristen prüfen
         run: python tools/refresh_timestamp.py check metadata
