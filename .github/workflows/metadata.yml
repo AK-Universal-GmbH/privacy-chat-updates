@@ -13,20 +13,23 @@ on:
 permissions:
   contents: read
 
+# One run at a time and none cancelled: every run publishes the complete state of main.
 concurrency:
   group: metadata
   cancel-in-progress: false
 
 jobs:
-  publish:
+  # Two jobs as in the GitHub Pages starter workflows. The artifact is complete and listed before deploy starts,
+  # and "Re-run failed jobs" repeats only the deployment with the artifact already uploaded.
+  build:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
       contents: write   # commit the renewed timestamp
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
+    outputs:
+      # One name per attempt: "Re-run all jobs" uploads a second artifact in the same run, and deploy-pages
+      # refuses a name that occurs twice.
+      artifact: ${{ steps.name.outputs.artifact }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -55,11 +58,46 @@ jobs:
           cp -r metadata site/metadata
           if [ -d activation ]; then cp -r activation site/activation; fi
           if [ -d oidc ]; then cp -r oidc site/oidc; fi
+      - name: Name des Artefakts
+        id: name
+        run: echo "artifact=github-pages-${{ github.run_attempt }}" >> "$GITHUB_OUTPUT"
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d  # v6.0.0
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9  # v5.0.0
         with:
+          name: ${{ steps.name.outputs.artifact }}
           path: site
           include-hidden-files: true   # oidc/.well-known/openid-configuration
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346  # v5.0.1
+        id: deployment
+        with:
+          artifact_name: ${{ needs.build.outputs.artifact }}
+
+  # Reminder for the release computer, independent of the publication: a red run 45 days before root, targets or
+  # snapshot expire. The daily timestamp is published regardless.
+  deadlines:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.13'
+      - name: Werkzeuge installieren
+        run: |
+          python -m pip install --require-hashes --no-deps --only-binary ':all:' -r tools/requirements.txt
       - name: Fristen prüfen
         run: python tools/refresh_timestamp.py check metadata
