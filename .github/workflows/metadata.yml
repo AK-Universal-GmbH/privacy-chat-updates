@@ -31,8 +31,11 @@ jobs:
       # refuses a name that occurs twice.
       artifact: ${{ steps.name.outputs.artifact }}
     steps:
+      # Always the newest main, also in a re-run: the commit that started the run can be older than a timestamp
+      # already published, and installations refuse metadata older than what they have seen.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
+          ref: main
           persist-credentials: true
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
@@ -46,12 +49,18 @@ jobs:
           TIMESTAMP_KEY: ${{ secrets.TIMESTAMP_KEY }}
           TIMESTAMP_PASSPHRASE: ${{ secrets.TIMESTAMP_PASSPHRASE }}
         run: |
-          python tools/refresh_timestamp.py refresh metadata
           git config user.name 'privacy-chat-timestamp'
           git config user.email 'github-actions[bot]@users.noreply.github.com'
-          git add metadata/timestamp.json
-          git commit -m 'Timestamp erneuert'
-          git push origin HEAD:main
+          # An upload from the release computer can land in between: then renew on top of it.
+          for attempt in 1 2 3; do
+            python tools/refresh_timestamp.py refresh metadata
+            git add metadata/timestamp.json
+            git commit -m 'Timestamp erneuert'
+            if git push origin HEAD:main; then break; fi
+            if [ "$attempt" = 3 ]; then exit 1; fi
+            git fetch origin main
+            git reset --hard origin/main
+          done
       - name: Seite zusammenstellen
         run: |
           mkdir -p site
@@ -92,6 +101,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
+          ref: main
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
