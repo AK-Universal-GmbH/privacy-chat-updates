@@ -1,11 +1,11 @@
-# Publishes metadata/, activation/ and oidc/ on GitHub Pages and renews the timestamp daily.
+# Publishes metadata/ and activation/ on GitHub Pages and renews the timestamp daily.
 # Generated from deploy/windows/update-repo in the Privacy Chat repository.
 name: Update-Metadaten
 
 on:
   push:
     branches: [main]
-    paths: ['metadata/**', 'activation/**', 'oidc/**']
+    paths: ['metadata/**', 'activation/**']
   schedule:
     - cron: '17 3 * * *'
   workflow_dispatch:
@@ -66,7 +66,6 @@ jobs:
           mkdir -p site
           cp -r metadata site/metadata
           if [ -d activation ]; then cp -r activation site/activation; fi
-          if [ -d oidc ]; then cp -r oidc site/oidc; fi
       - name: Name des Artefakts
         id: name
         run: echo "artifact=github-pages-${{ github.run_attempt }}" >> "$GITHUB_OUTPUT"
@@ -75,7 +74,6 @@ jobs:
         with:
           name: ${{ steps.name.outputs.artifact }}
           path: site
-          include-hidden-files: true   # oidc/.well-known/openid-configuration
 
   deploy:
     needs: build
